@@ -1,0 +1,76 @@
+name: Publish a site
+description: >-
+  Publishes the site that an earlier job of the same run uploaded to Firebase Hosting, and checks that it is served.
+  The job needs `id-token: write`, so it must never run for a pull request. It runs none of the app's own code.
+
+inputs:
+  artifact:
+    description: Name of the artifact that holds the site
+    default: web
+  config:
+    description: The app's file with Hosting's config (headers, rewrites), as Hosting's API takes it
+    required: true
+  preview:
+    description: "true for a preview site: only main's newest commit goes there, and search engines are asked to stay away"
+    default: "false"
+  provider:
+    description: Google's workload identity provider
+    required: true
+  account:
+    description: Google's service account
+    required: true
+  site:
+    description: Name of the Hosting site
+    required: true
+
+runs:
+  using: composite
+  steps:
+    # A slower or repeated run of an older commit must not replace a newer preview.
+    - name: Is this commit to be published?
+      id: newest
+      shell: bash
+      env:
+        PREVIEW: ${{ inputs.preview }}
+        SITE: ${{ inputs.site }}
+      run: |
+        [ -n "$SITE" ] || { echo "::error::No Hosting site is set"; exit 1; }
+        if [ "$PREVIEW" = true ] && [ "$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)" != "$GITHUB_SHA" ]; then
+          echo "::notice::main has moved on. Its newest commit gets the preview."
+        else
+          echo "publish=true" >> "$GITHUB_OUTPUT"
+        fi
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      if: steps.newest.outputs.publish
+      with:
+        persist-credentials: false
+        sparse-checkout: ${{ inputs.config }}
+        sparse-checkout-cone-mode: false
+        path: .publish-site/app
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      if: steps.newest.outputs.publish
+      with:
+        name: ${{ inputs.artifact }}
+        path: .publish-site/site
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      if: steps.newest.outputs.publish
+      with:
+        node-version: "22"
+    - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3.0.0
+      id: google
+      if: steps.newest.outputs.publish
+      with:
+        workload_identity_provider: ${{ inputs.provider }}
+        service_account: ${{ inputs.account }}
+        token_format: access_token
+        access_token_lifetime: 600s
+        create_credentials_file: false
+    - name: Publish
+      if: steps.newest.outputs.publish
+      shell: bash
+      env:
+        ACCESS_TOKEN: ${{ steps.google.outputs.access_token }}
+        SITE: ${{ inputs.site }}
+        PREVIEW: ${{ inputs.preview }}
+        CONFIG: .publish-site/app/${{ inputs.config }}
+      run: node "$GITHUB_ACTION_PATH/publish.mjs" .publish-site/site "$SITE" "$CONFIG" "$GITHUB_REF_NAME ${GITHUB_SHA::7}"

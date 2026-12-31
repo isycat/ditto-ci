@@ -1,0 +1,40 @@
+name: Main's build
+description: >-
+  Gets what this repository's own push to main already built for the commit that is running, so a release publishes the
+  build that the preview showed. Where there is none, or it is gone, found is empty and the caller builds it.
+  The job needs `actions: read`.
+
+inputs:
+  workflow:
+    description: File name of the workflow that builds every push to main
+    required: true
+  artifact:
+    description: Name of the artifact that it uploads, after its checks have passed
+    required: true
+  path:
+    description: Directory to put the files in
+    required: true
+outputs:
+  found:
+    description: "true, or empty"
+    value: ${{ steps.find.outputs.run && 'true' || '' }}
+
+runs:
+  using: composite
+  steps:
+    - name: Look for main's build of this commit
+      id: find
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        WORKFLOW: ${{ inputs.workflow }}
+        ARTIFACT: ${{ inputs.artifact }}
+      run: bash "$GITHUB_ACTION_PATH/find.sh"
+    # It checks what it downloads against the digest that GitHub took at the upload.
+    - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      if: steps.find.outputs.run
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ inputs.path }}
+        run-id: ${{ steps.find.outputs.run }}
+        github-token: ${{ github.token }}
