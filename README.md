@@ -8,6 +8,9 @@ needs, by name.
 | [`main-build`](main-build/action.yml) | Gets what main's own push already built for this commit, so a release doesn't build it again |
 | [`publish-site`](publish-site/action.yml) | Publishes a built site to Firebase Hosting, live or preview, and checks that it is served |
 
+[`google-sign-in/setup.py`](google-sign-in/setup.py) is run once for each app, by hand: it adds the preview site and lets the
+app's `preview.yml` and `release.yml` sign in to Google with no key stored.
+
 ## How an app uses them
 
 - `web.yml` builds the site for the preview and for releases. It asks `main-build` first and builds only if that found
