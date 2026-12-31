@@ -65,6 +65,7 @@ runs:
         token_format: access_token
         access_token_lifetime: 600s
         create_credentials_file: false
+        export_environment_variables: false
     - name: Publish
       if: steps.newest.outputs.publish
       shell: bash
